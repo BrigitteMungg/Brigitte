@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Taboo English U3</title>
-<meta name="claude:search" content="Taboo English U3, a word-explaining game for English lessons with teenagers. Teams pick a level before every card (A2 for 1 point, B1 for 2, B2 for 3) and explain the term without saying the taboo words. 100 cards on Unit 3 vocabulary, sport and English around the world, with a timer, scores and a final ranking. Vocabulary game, ESL speaking activity, guessing game.">
+<meta name="claude:search" content="Taboo English U3, a word-explaining game for English lessons with teenagers. Teams pick a level before every card (A2 for 1 point, B1 for 2, B2 for 3) and explain the term without saying the taboo words. 100 cards on Unit 3 vocabulary, sport and English around the world, or Unit 3 words only, with a timer, scores and a final ranking. Vocabulary game, ESL speaking activity, guessing game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Lilita+One&display=swap">
 <style>
 :root{--y:#ffd94a;--y2:#d9a400;--o:#ff9d7a;--o2:#d9562b;--b:#9ad4ff;--b2:#3b93d6;--red:#c8203a;--ink:#17233f;--bg:var(--y);--deep:var(--y2)}
@@ -108,9 +108,10 @@ li+li{margin-top:6px}
 <script src="cards.js"></script>
 <script>
 {
-const app=document.getElementById('app'), CARDS=self.TABOO_CARDS;
+const app=document.getElementById('app'), CARDS=self.TABOO_CARDS, UNITS=self.TABOO_UNITS;
 const LEVELS={A2:1,B1:2,B2:3}, KEYS=Object.keys(LEVELS); // level: points
-const TOPIC={u:'Unit 3',s:'Sport',w:'English around the world'}, LABEL={r:'Guessed',n:'Not guessed',t:'Taboo word'};
+const TOPIC={...UNITS,s:'Sport',w:'English around the world'}, LABEL={r:'Guessed',n:'Not guessed',t:'Taboo word'};
+const ALL=Object.values(CARDS).flat(), TOTAL=ALL.length;
 const worth=c=>c.res==='r'?LEVELS[c.d]:c.res==='t'?-1:0;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=n=>n<0?'−'+-n:''+n;
@@ -119,18 +120,24 @@ const sum=l=>l.reduce((a,c)=>a+worth(c),0);
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 
-const fresh=()=>({screen:'setup',deck:'A2',card:null,words:5,secs:60,rounds:3,count:2,names:['Team 1','Team 2','Team 3','Team 4'],sound:true});
+const fresh=()=>({screen:'setup',deck:'A2',card:null,cards:'all',words:5,secs:60,rounds:3,count:2,names:['Team 1','Team 2','Team 3','Team 4'],sound:true});
 let S, left={A2:[],B1:[],B2:[]}, timer=0, end=0, lastTap=0, lastTick=0, audio, sure=false;
 
 // ---------- Decks: no repeats until every card has been played ----------
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const fits=(d,i)=>S.cards==='all'||CARDS[d][i][0]===S.cards; // "Unit 3 only"
+const openCards=d=>left[d].filter(i=>fits(d,i));
 function draw(d){
-  if(!left[d].length){
-    const seen=new Set((S.turnCards||[]).filter(c=>c.d===d).map(c=>c.i));
-    const all=CARDS[d].map((_,i)=>i), rest=all.filter(i=>!seen.has(i));
-    left[d]=shuffle(rest.length?rest:all);
+  if(!openCards(d).length){
+    const seen=new Set((S.turnCards||[]).filter(c=>c.d===d).map(c=>c.i)), all=CARDS[d].map((_,i)=>i);
+    if(!left[d].length)left[d]=shuffle(all.filter(i=>!seen.has(i))); // empty deck: always refill with every topic
+    if(!openCards(d).length){
+      const mine=all.filter(i=>fits(d,i)), rest=mine.filter(i=>!seen.has(i));
+      left[d]=[...left[d],...shuffle(rest.length?rest:mine)];
+    }
   }
-  const i=left[d].pop(); write('taboo-en-u3-decks',left); return i;
+  const i=openCards(d).pop(); left[d]=left[d].filter(x=>x!==i);
+  write('taboo-en-u3-decks',{...left,n:TOTAL}); return i;
 }
 
 // ---------- Sound ----------
@@ -159,12 +166,13 @@ const piles=act=>`<div class="piles" style="margin-top:0;width:100%">${KEYS.map(
 const teams=()=>S.names.slice(0,S.count);
 const team=()=>S.turn%S.count;
 const score=()=>`<div class="score">${teams().map((n,i)=>`<div class="${i===team()?'on':''}"><span>${esc(n)}</span><b>${num(S.points[i])}</b></div>`).join('')}</div>`;
-const undone=d=>left[d].length||CARDS[d].length;
+const undone=d=>openCards(d).length||CARDS[d].filter((_,i)=>fits(d,i)).length;
 
 const VIEW={
 setup:()=>`<header class="hero"><h1 tabindex="-1">Taboo English U3</h1><p><b>Choose a level before every card.</b></p>
 <div class="piles">${pile('A2','Easier')}${pile('B1','Medium')}${pile('B2','Harder')}</div></header>
 <div class="set"><div class="wrap">
+<div><h3 id="l-cards">Cards</h3><div class="seg" role="group" aria-labelledby="l-cards">${[['all','All cards',TOTAL],...Object.entries(UNITS).map(([k,n])=>[k,n+' only',ALL.filter(c=>c[0]===k).length])].map(([v,n,c])=>`<button id="cards-${v}" data-a="opt" data-k="cards" data-v="${v}" aria-pressed="${S.cards===v}">${n} (${c})</button>`).join('')}</div></div>
 <div class="opts">
 <div><h3 id="l-words">Taboo words per card</h3>${seg('words',[3,4,5])}</div>
 <div><h3 id="l-secs">Seconds per turn</h3>${seg('secs',[30,45,60])}</div>
@@ -250,7 +258,7 @@ function finish(up){
 }
 
 const ACT={
-  opt(v,el){S[el.dataset.k]=+v;render()},
+  opt(v,el){S[el.dataset.k]=isNaN(v)?v:+v;render()},
   begin(){
     S.names=S.names.map((n,i)=>n.trim()||'Team '+(i+1));
     S.points=Array(S.count).fill(0);S.turn=0;S.turnCards=[];show('ready')},
@@ -278,7 +286,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 function start(d){
   S={...fresh(),...(d?.S||read('taboo-en-u3-game')||{})};
   const l=read('taboo-en-u3-decks');
-  for(const k of KEYS)if(Array.isArray(l?.[k]))left[k]=l[k].filter(i=>CARDS[k][i]);
+  if(l?.n===TOTAL)for(const k of KEYS)left[k]=l[k];
+  else if(l)S.screen='setup'; // the card list has changed: start with new decks
+  if(S.cards!=='all'&&!UNITS[S.cards])S.cards='all';
   if(!VIEW[S.screen])S.screen='setup';
   if(S.screen==='play')S.paused=S.card!=null; // continue paused after a reload
   render(true);
