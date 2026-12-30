@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Taboo</title>
-<meta name="claude:search" content="Taboo, ein Partyspiel zum Begriffe-Erklären auf Deutsch. Teams ziehen Karten vom hellblauen Kinderstapel (10–12 Jahre) oder vom rosa Erwachsenenstapel und umschreiben den Begriff, ohne die Tabuwörter zu sagen. Mit Timer bis 60 Sekunden, Punktezählung, 2 bis 4 Teams und Rangliste. Ratespiel, Wortspiel, Kartenspiel.">
+<meta name="claude:search" content="Taboo, ein Partyspiel zum Begriffe-Erklären auf Deutsch. Vor jeder Karte wählt das Team, ob ein Kind (hellblauer Stapel, 10–12 Jahre) oder eine erwachsene Person (rosa Stapel) erklärt. Man umschreibt den Begriff, ohne die Tabuwörter zu sagen. Mit Timer bis 60 Sekunden, Punktezählung, 2 bis 4 Teams und Rangliste. Ratespiel, Wortspiel, Kartenspiel.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Lilita+One&display=swap">
 <style>
 :root{--blue:#a9dcf7;--blue2:#5fb8e8;--pink:#f9b8d2;--pink2:#ea7fab;--red:#c8203a;--ink:#17233f;--bg:var(--blue);--deep:var(--blue2)}
 .e{--bg:var(--pink);--deep:var(--pink2)}
 .k{--bg:var(--blue);--deep:var(--blue2)}
+body.both{background:linear-gradient(90deg,var(--blue) 50%,var(--pink) 50%) fixed}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 html{overflow-x:clip}
@@ -39,9 +40,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .pile svg{display:block;width:100%;height:clamp(110px,26vw,160px);background:var(--bg);border-radius:12px;margin-bottom:10px}
 .pile b{display:block;font:400 clamp(20px,5.4vw,28px)/1.1 "Lilita One",Figtree,sans-serif}
 .pile span{display:block;font-size:14px;font-weight:700;margin-top:4px}
-.pile[aria-pressed=true]{transform:translateY(-6px);outline:5px solid var(--ink);outline-offset:0}
-.pile .pick{display:inline-block;border-radius:99px;padding:3px 12px;margin-top:8px;border:2px solid var(--ink)}
-.pile[aria-pressed=true] .pick{background:var(--ink);color:#fff}
+button.pile:active{transform:translateY(4px)}
+.pile .pick{display:inline-block;border-radius:99px;padding:6px 14px;margin-top:8px;background:var(--ink);color:#fff}
 .set{background:#fff;flex:1}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}
 .seg{display:flex;border:2px solid var(--ink);border-radius:14px;overflow:hidden}
@@ -106,7 +106,7 @@ li+li{margin-top:6px}
 <script>
 {
 const app=document.getElementById('app'), CARDS=self.TABOO_KARTEN;
-const NAME={k:'Kinder',e:'Erwachsene'}, LABEL={r:'Erraten',n:'Nicht erraten',t:'Tabuwort gesagt'}, PTS={r:1,n:0,t:-1};
+const NAME={k:'Kind',e:'Erwachsene'}, LABEL={r:'Erraten',n:'Nicht erraten',t:'Tabuwort gesagt'}, PTS={r:1,n:0,t:-1};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=n=>n<0?'−'+-n:''+n;
 const pts=n=>num(n)+(Math.abs(n)===1?' Punkt':' Punkte');
@@ -114,14 +114,14 @@ const sum=l=>l.reduce((a,c)=>a+PTS[c.res],0);
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 
-const fresh=()=>({screen:'setup',deck:'k',words:5,secs:60,rounds:3,count:2,names:['Team 1','Team 2','Team 3','Team 4'],sound:true});
+const fresh=()=>({screen:'setup',deck:'k',card:null,words:5,secs:60,rounds:3,count:2,names:['Team 1','Team 2','Team 3','Team 4'],sound:true});
 let S, left={k:[],e:[]}, timer=0, end=0, lastTap=0, lastTick=0, audio, sure=false;
 
 // ---------- Kartenstapel: keine Wiederholung, bis alle Karten gespielt sind ----------
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function draw(d){
   if(!left[d].length){
-    const seen=new Set((S.turnCards||[]).map(c=>c.i));
+    const seen=new Set((S.turnCards||[]).filter(c=>c.d===d).map(c=>c.i));
     const all=CARDS[d].map((_,i)=>i), rest=all.filter(i=>!seen.has(i));
     left[d]=shuffle(rest.length?rest:all);
   }
@@ -148,15 +148,16 @@ const bubble=(d,cls='')=>{
 
 // ---------- Ansichten ----------
 const seg=(key,vals,unit='')=>`<div class="seg" role="group" aria-labelledby="l-${key}">${vals.map(v=>`<button id="${key}-${v}" data-a="opt" data-k="${key}" data-v="${v}" aria-pressed="${S[key]===v}">${v}${unit}</button>`).join('')}</div>`;
-const pile=(d,act,info)=>`<button class="pile ${d}" id="pile-${d}" data-a="${act}" data-v="${d}" aria-pressed="${S.deck===d}">${bubble(d)}<b>${NAME[d]}</b><span>${info}</span><span class="pick">${S.deck===d?'Gewählt':'Wählen'}</span></button>`;
+const pile=(d,info,act)=>{const t=act?'button':'div';return `<${t} class="pile ${d}" ${act?`id="pile-${d}" data-a="${act}" data-v="${d}"`:''}>${bubble(d)}<b>${NAME[d]}</b><span>${info}</span>${act?'<span class="pick">Karte ziehen</span>':''}</${t}>`};
+const both=act=>`<div class="piles" style="margin-top:0;width:100%">${['k','e'].map(d=>pile(d,`Noch ${undone(d)} Karten`,act)).join('')}</div>`;
 const teams=()=>S.names.slice(0,S.count);
 const team=()=>S.turn%S.count;
 const score=()=>`<div class="score">${teams().map((n,i)=>`<div class="${i===team()?'on':''}"><span>${esc(n)}</span><b>${num(S.points[i])}</b></div>`).join('')}</div>`;
 const undone=d=>left[d].length||CARDS[d].length;
 
 const VIEW={
-setup:()=>`<header class="hero"><h1 tabindex="-1">Taboo</h1><p><b>Mit welchem Stapel startet ihr?</b></p>
-<div class="piles">${pile('k','deck','10 bis 12 Jahre')}${pile('e','deck','Schwierigere Begriffe')}</div></header>
+setup:()=>`<header class="hero"><h1 tabindex="-1">Taboo</h1><p><b>Vor jeder Karte wählt ihr, wer erklärt.</b></p>
+<div class="piles">${pile('k','10 bis 12 Jahre')}${pile('e','Schwierigere Begriffe')}</div></header>
 <div class="set"><div class="wrap">
 <div class="opts">
 <div><h3 id="l-words">Tabuwörter pro Karte</h3>${seg('words',[3,4,5])}</div>
@@ -167,31 +168,33 @@ setup:()=>`<header class="hero"><h1 tabindex="-1">Taboo</h1><p><b>Mit welchem St
 <div><h3>Teamnamen</h3><div class="names">${teams().map((n,i)=>`<input id="name-${i}" data-i="${i}" maxlength="18" autocomplete="off" aria-label="Name von Team ${i+1}" value="${esc(n)}">`).join('')}</div></div>
 <button class="main" id="begin" data-a="begin">Spiel starten</button>
 <details><summary>So wird gespielt</summary><ol>
-<li>Eine Person aus dem Team nimmt das Gerät und erklärt den Begriff. Ihr Team rät.</li>
+<li>Vor jeder Karte wählt ihr, ob ein Kind oder eine erwachsene Person erklärt. Der Timer steht so lange still.</li>
+<li>Diese Person nimmt das Gerät, zieht die Karte und erklärt den Begriff. Ihr Team rät.</li>
 <li>Die Tabuwörter, der Begriff selbst und Teile davon dürfen nicht gesagt werden. Auch Zeigen und Vormachen ist nicht erlaubt.</li>
 <li>Jemand aus einem anderen Team schaut mit auf die Karte und passt auf.</li>
 <li>Erraten gibt 1 Punkt, nicht erraten 0 Punkte, ein Tabuwort 1 Minuspunkt.</li>
-<li>Nach jedem Zug könnt ihr das Ergebnis korrigieren und vor dem nächsten den Stapel wechseln.</li></ol></details>
+<li>Nach jedem Zug könnt ihr das Ergebnis korrigieren.</li></ol></details>
 </div></div>`,
 
 ready:()=>`<div class="wrap">${score()}
-<div class="mid"><p><b>Runde ${Math.floor(S.turn/S.count)+1} von ${S.rounds}</b></p><h2 tabindex="-1">${esc(teams()[team()])} ist dran</h2><p>Gib das Gerät der Person, die erklärt.</p></div>
-<div class="piles" style="margin-top:0;width:100%">${pile('k','turndeck',`Noch ${undone('k')} Karten`)}${pile('e','turndeck',`Noch ${undone('e')} Karten`)}</div>
-<button class="main" id="go" data-a="go" style="margin-top:8px">Los! ${S.secs} Sekunden</button>
+<div class="mid"><p><b>Runde ${Math.floor(S.turn/S.count)+1} von ${S.rounds}</b></p><h2 tabindex="-1">${esc(teams()[team()])} ist dran</h2><p><b>Wer erklärt die erste Karte?</b><br>Mit dem Ziehen starten die ${S.secs} Sekunden.</p></div>
+${both('go')}
 <button class="quiet" id="quit" data-a="quit">${sure?'Wirklich beenden? Nochmals tippen':'Spiel beenden'}</button></div>`,
 
 play:()=>{
-  const [w,...t]=CARDS[S.deck][S.card], long=Math.max(...w.split(/[ -]/).map(x=>x.length));
+  const pick=S.card==null;
+  const [w,...t]=pick?['']:CARDS[S.deck][S.card], long=Math.max(...w.split(/[ -]/).map(x=>x.length));
   return `<div class="wrap play"><div class="top"><p><b>${esc(teams()[team()])}</b><br>${pts(sum(S.turnCards))}</p>
 <div class="clock" id="clock" role="timer" aria-label="Verbleibende Sekunden"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="ring" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="100"/></svg><b class="big" id="secs"></b></div>
-<button id="pause" data-a="${S.paused?'resume':'pause'}">${S.paused?'Weiter':'Pause'}</button></div>
-${S.paused?`<section class="card hold">${bubble(S.deck,'bub')}<h2 tabindex="-1">Pause</h2><p>Die Karte ist verdeckt.</p><button class="main" id="resume" data-a="resume">Weiterspielen</button><button class="quiet" id="stop" data-a="stop">Zug jetzt beenden</button></section>`
+${pick?'<p><b>Timer steht</b></p>':`<button id="pause" data-a="${S.paused?'resume':'pause'}">${S.paused?'Weiter':'Pause'}</button>`}</div>
+${pick?`<div class="mid"><h2 tabindex="-1">Wer erklärt jetzt?</h2></div>${both('pick')}<button class="quiet" id="stop" data-a="stop">Zug jetzt beenden</button>`
+:S.paused?`<section class="card hold">${bubble(S.deck,'bub')}<h2 tabindex="-1">Pause</h2><p>Die Karte ist verdeckt.</p><button class="main" id="resume" data-a="resume">Weiterspielen</button><button class="quiet" id="stop" data-a="stop">Zug jetzt beenden</button></section>`
 :`<section class="card new"><h2 class="word" tabindex="-1" lang="de" style="font-size:min(${Math.min(50,Math.floor(1000/long))}px,${(150/long).toFixed(1)}vw)">${esc(w)}</h2><p class="lab">Nicht sagen:</p><ul class="tabu">${t.slice(0,S.words).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>
 <div class="acts"><button class="main" id="a-r" data-a="ans" data-v="r">Erraten <small>+1 Punkt</small></button><button id="a-n" data-a="ans" data-v="n">Nicht erraten <small>0 Punkte</small></button><button class="red" id="a-t" data-a="ans" data-v="t">Tabuwort gesagt <small>−1 Punkt</small></button></div>`}</div>`},
 
 result:()=>`<div class="wrap"><div class="mid"><h2 tabindex="-1">${S.timeUp?'Zeit ist um!':'Zug beendet'}</h2><p style="margin-top:8px"><b>${esc(teams()[team()])}: ${pts(sum(S.turnCards))}</b></p></div>
-<p class="mid">Stimmt etwas nicht? Tippe auf das Ergebnis, um es zu ändern.</p>
-<div class="list">${S.turnCards.map((c,i)=>`<div class="row"><b lang="de">${esc(CARDS[S.deck][c.i][0])}</b><button id="fix-${i}" class="${c.res}" data-a="fix" data-v="${i}">${LABEL[c.res]}</button></div>`).join('')}</div>
+<p class="mid">${S.turnCards.length?'Stimmt etwas nicht? Tippe auf das Ergebnis, um es zu ändern.':'Es wurde keine Karte gespielt.'}</p>
+<div class="list">${S.turnCards.map((c,i)=>`<div class="row"><b lang="de">${esc(CARDS[c.d][c.i][0])}</b><button id="fix-${i}" class="${c.res}" data-a="fix" data-v="${i}">${LABEL[c.res]}</button></div>`).join('')}</div>
 <button class="main" id="next" data-a="next">${S.turn+1>=S.count*S.rounds?'Zur Rangliste':'Weiter zu '+esc(teams()[(S.turn+1)%S.count])}</button></div>`,
 
 final:()=>{
@@ -204,7 +207,7 @@ final:()=>{
 function save(){write('taboo-spiel',S)}
 function render(newScreen){
   const id=document.activeElement?.id;
-  document.body.className=S.deck;
+  document.body.className=S.screen==='ready'||S.screen==='play'&&S.card==null?'both':S.deck;
   app.innerHTML=VIEW[S.screen]();
   if(newScreen){scrollTo(0,0);app.querySelector('h1,h2')?.focus({preventScroll:true})}
   else if(id)document.getElementById(id)?.focus({preventScroll:true});
@@ -230,37 +233,36 @@ function run(){
     if(s<=5&&s!==lastTick){lastTick=s;beep(660,.08)}
   },100);
 }
-function halt(){clearInterval(timer);if(S.screen==='play'&&!S.paused)S.ms=Math.max(0,end-Date.now())}
-function pause(){if(S.screen!=='play'||S.paused)return;halt();S.paused=true;render(true)}
+function halt(){clearInterval(timer);if(S.screen==='play'&&!S.paused&&S.card!=null)S.ms=Math.max(0,end-Date.now())}
+function pause(){if(S.screen!=='play'||S.paused||S.card==null)return;halt();S.paused=true;render(true)}
 function finish(up){
   clearInterval(timer);
-  S.turnCards.push({i:S.card,res:'n'});S.timeUp=up;S.paused=false;
+  if(S.card!=null)S.turnCards.push({d:S.deck,i:S.card,res:'n'});S.card=null;S.timeUp=up;S.paused=false;
   if(up){beep(330,.35,0,.35);beep(220,.7,.3,.35)}
   lastTap=Date.now()+350; // verhindert, dass ein später Tipp gleich etwas ändert
   show('result');
 }
 
 const ACT={
-  deck(v){S.deck=v;render()},
-  turndeck(v){S.deck=S.decks[team()]=v;render()},
   opt(v,el){S[el.dataset.k]=+v;render()},
   begin(){
     S.names=S.names.map((n,i)=>n.trim()||'Team '+(i+1));
-    S.points=Array(S.count).fill(0);S.decks=Array(S.count).fill(S.deck);S.turn=0;S.turnCards=[];show('ready')},
-  go(){wakeAudio();S.turnCards=[];S.card=draw(S.deck);S.ms=S.secs*1000;S.paused=false;show('play');run()},
+    S.points=Array(S.count).fill(0);S.turn=0;S.turnCards=[];show('ready')},
+  go(v){S.turnCards=[];S.ms=S.secs*1000;S.screen='play';ACT.pick(v)},
+  pick(v){wakeAudio();S.deck=v;S.card=draw(v);S.paused=false;show('play');run()},
   pause,
   resume(){wakeAudio();S.paused=false;render(true);run()},
   stop(){finish(false)},
-  ans(v){S.turnCards.push({i:S.card,res:v});beep(v==='r'?880:v==='t'?180:440,v==='t'?.3:.1);S.card=draw(S.deck);S.ms=Math.max(0,end-Date.now());render()},
+  ans(v){halt();S.turnCards.push({d:S.deck,i:S.card,res:v});S.card=null;beep(v==='r'?880:v==='t'?180:440,v==='t'?.3:.1);render(true)},
   fix(v){const c=S.turnCards[v];c.res={r:'n',n:'t',t:'r'}[c.res];render()},
-  next(){S.points[team()]+=sum(S.turnCards);S.turnCards=[];S.turn++;if(S.turn>=S.count*S.rounds)return show('final');S.deck=S.decks[team()];show('ready')},
+  next(){S.points[team()]+=sum(S.turnCards);S.turnCards=[];S.turn++;if(S.turn>=S.count*S.rounds)return show('final');show('ready')},
   quit(){if(!sure){sure=true;return render()}show(S.turn?'final':'setup')},
   home(){show('setup')}
 };
 app.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,now=Date.now();
-  if(['ans','go','next','fix'].includes(a)){ // Schutz vor Doppeltipp
+  if(['ans','go','pick','next','fix'].includes(a)){ // Schutz vor Doppeltipp
     if(now-lastTap<(a==='fix'?0:350))return; if(a!=='fix')lastTap=now}
   ACT[a](b.dataset.v,b);
 });
@@ -272,7 +274,8 @@ function start(d){
   const l=read('taboo-stapel');
   for(const k of ['k','e'])if(Array.isArray(l?.[k]))left[k]=l[k].filter(i=>CARDS[k][i]);
   if(!VIEW[S.screen])S.screen='setup';
-  if(S.screen==='play')S.paused=true; // nach Neuladen pausiert weiter
+  for(const c of S.turnCards||[])c.d??=S.deck; // ältere Spielstände
+  if(S.screen==='play')S.paused=S.card!=null; // nach Neuladen pausiert weiter
   render(true);
 }
 const hot=window.claude?.hot;
